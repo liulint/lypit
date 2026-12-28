@@ -132,7 +132,7 @@ func validateRegistry(v *Settings) error {
 	for i := range v.Vendors {
 		p := &v.Vendors[i]
 		p.Name = strings.TrimSpace(p.Name)
-		if p.Kind != "" && p.Kind != "codex" && p.Kind != "claude" && p.Kind != "ark" && p.Kind != "bailian" && p.Kind != "custom" && p.Kind != "minimax" {
+		if p.Kind != "" && p.Kind != "codex" && p.Kind != "claude" && p.Kind != "ark" && p.Kind != "bailian" && p.Kind != "custom" && p.Kind != "openai" && p.Kind != "minimax" {
 			return errors.New("未知厂商类型")
 		}
 		if p.Kind == "codex" || p.Kind == "claude" {
@@ -146,7 +146,7 @@ func validateRegistry(v *Settings) error {
 		if p.Kind == "ark" && (p.Type != "api" || p.Protocol != "ark") {
 			return errors.New("方舟连接协议不一致")
 		}
-		if (p.Kind == "bailian" || p.Kind == "custom") && (p.Type != "api" || p.Protocol != "openai") {
+		if (p.Kind == "bailian" || p.Kind == "custom" || p.Kind == "openai") && (p.Type != "api" || p.Protocol != "openai") {
 			return errors.New("厂商连接协议不一致")
 		}
 		if p.Workspace != "" && !workspacePattern.MatchString(p.Workspace) {
@@ -222,7 +222,10 @@ func cliExecutable(ep Endpoint) (string, error) {
 		path, e = exec.LookPath(name)
 	}
 	if e != nil {
-		return "", errors.New("CLI未安装或自定义路径不可执行")
+		if ep.Executable != "" {
+			return "", errors.New("自定义CLI路径不可执行，请检查路径或留空使用自动查找")
+		}
+		return "", errors.New("未找到可执行的CLI：已检查PATH及常见安装位置，请确认已安装；特殊安装可填写绝对路径")
 	}
 	if _, _, e := cliProgram(path, ep.CLI, runtime.GOOS, findLocalExecutable); e != nil {
 		return "", e

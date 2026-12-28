@@ -90,7 +90,7 @@ func TestDirectedPlanRecoveryAndLegacyCompatibility(t *testing.T) {
 				}
 				items = append(items, item)
 			}
-			cfg := defaultSettings()
+			cfg := mockSettings()
 			cfg.Mode = "remote"
 			job := Task{ID: uid(), ProjectID: p.ID, Stage: "board_plan", Mode: "remote", Config: cfg, Input: p, StoryDirectionVersion: version}
 			saveDirectionReceipt(t, s, job, "boards-plan", map[string]any{"shots": items})
@@ -122,7 +122,7 @@ func TestDirectedPlanRecoveryAndLegacyCompatibility(t *testing.T) {
 func TestDirectedRewriteRecoveryPreservesActiveShot(t *testing.T) {
 	s := testStudio(t)
 	p := contentProject(t, s)
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	job := Task{ID: uid(), ProjectID: p.ID, ShotID: p.Shots[0].ID, Stage: "shot_rewrite", TargetDuration: 5, Mode: "remote", Config: cfg, Input: p, StoryDirectionVersion: storyDirectionVersion}
 	result := struct {
@@ -142,7 +142,7 @@ func TestDirectedRewriteRecoveryPreservesActiveShot(t *testing.T) {
 func TestDirectionVersionBoundToQuoteAndLegacySnapshots(t *testing.T) {
 	s := testStudio(t)
 	p := createProject(t, s)
-	q, err := s.quoteFor(p, defaultSettings(), "analyze")
+	q, err := s.quoteFor(p, mockSettings(), "analyze")
 	if err != nil || q.StoryDirectionVersion != storyDirectionVersion {
 		t.Fatal(q, err)
 	}
@@ -167,7 +167,7 @@ func TestDirectedScriptChecksTimingBeforeReplacingContent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := testStudio(t)
 			p := createProject(t, s)
-			cfg := defaultSettings()
+			cfg := mockSettings()
 			cfg.Mode = "remote"
 			job := Task{ID: uid(), ProjectID: p.ID, Stage: "analyze", Mode: "remote", Config: cfg, Input: p, StoryDirectionVersion: tc.version}
 			saveDirectionReceipt(t, s, job, "analyze", map[string]any{"script": tc.script, "conflict": tc.conflict, "assets": []Asset{{Kind: "character", Name: "主角", Description: "人物"}, {Kind: "scene", Name: "主场景", Description: "场景"}}})

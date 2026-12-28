@@ -19,12 +19,12 @@ import (
 
 func editFixture(t *testing.T, s *Studio, p Project, ids []string) (Quote, Task) {
 	t.Helper()
-	q, err := s.quoteFor(p, defaultSettings(), "board_edit", ShotRequest{ShotID: p.Shots[0].ID, Feedback: "只移动合格证明", Preserve: "保持猫的身份、姿势、构图和光线", ReferenceIDs: ids})
+	q, err := s.quoteFor(p, mockSettings(), "board_edit", ShotRequest{ShotID: p.Shots[0].ID, Feedback: "只移动合格证明", Preserve: "保持猫的身份、姿势、构图和光线", ReferenceIDs: ids})
 	if err != nil {
 		t.Fatal(err)
 	}
 	input, _ := decodeBody[Project](jsonBytes(p))
-	job := Task{ID: uid(), ProjectID: p.ID, Stage: "board_edit", ShotID: p.Shots[0].ID, Feedback: q.Feedback, Status: "running", Mode: "mock", Config: defaultSettings(), Input: input, ImageEdit: q.ImageEdit, ImageReferencePlan: q.ImageReferencePlan, ReferencePolicyVersion: q.ReferencePolicyVersion}
+	job := Task{ID: uid(), ProjectID: p.ID, Stage: "board_edit", ShotID: p.Shots[0].ID, Feedback: q.Feedback, Status: "running", Mode: "mock", Config: mockSettings(), Input: input, ImageEdit: q.ImageEdit, ImageReferencePlan: q.ImageReferencePlan, ReferencePolicyVersion: q.ReferencePolicyVersion}
 	if _, err = s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", job.ID, p.ID, job.Status, jsonBytes(job), jsonBytes(input), jsonBytes(job.Config)); err != nil {
 		t.Fatal(err)
 	}

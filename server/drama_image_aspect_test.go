@@ -14,7 +14,7 @@ func TestDramaImageQuoteBindsAspect(t *testing.T) {
 	for _, kind := range []string{"script", "assets", "storyboard"} {
 		dramaTestSave(t, s, w, kind, dramaMock(kind, 5))
 	}
-	p, _, err := s.buildDramaProduction(w, DramaProduction{Kind: "image", Document: "storyboard", Entry: "SHOT-EP001-001", ImageAspect: "16:9"}, defaultSettings())
+	p, _, err := s.buildDramaProduction(w, DramaProduction{Kind: "image", Document: "storyboard", Entry: "SHOT-EP001-001", ImageAspect: "16:9"}, mockSettings())
 	if err != nil || p.ImageAspect != "9:16" || p.ImageMaxCalls != 2 || p.ImageRetryPrompt == "" || !strings.Contains(p.Prompt, "交付画幅必须为9:16") {
 		t.Fatal("quote did not bind work aspect", p, err)
 	}

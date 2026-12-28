@@ -131,7 +131,7 @@ func TestFourViewConfirmationAndBatchPlans(t *testing.T) {
 		p.Shots[i].Approved = false
 	}
 	before := string(jsonBytes(p))
-	quote, err := s.quoteFor(p, defaultSettings(), "boards")
+	quote, err := s.quoteFor(p, mockSettings(), "boards")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestBatchFourViewWorkersRetainQuotedStageAndSkipExistingMedia(t *testing.T)
 		p.Shots[i].Selected = 0
 		p.Shots[i].Approved = false
 	}
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	var calls atomic.Int32
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

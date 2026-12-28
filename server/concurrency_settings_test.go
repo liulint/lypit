@@ -164,7 +164,7 @@ func TestIndependentVideoAdmissionAndMerge(t *testing.T) {
 			jobs := make([]Task, 2)
 			for i := range jobs {
 				snapshot, _ := decodeBody[Project](jsonBytes(input))
-				jobs[i] = Task{ID: uid(), ProjectID: p.ID, Stage: "shot_video", Status: "running", PlanTrial: trial, ShotID: snapshot.Shots[i].ID, ShotInputHash: digest(jsonBytes(snapshot.Shots[i])), Input: snapshot, Config: defaultSettings()}
+				jobs[i] = Task{ID: uid(), ProjectID: p.ID, Stage: "shot_video", Status: "running", PlanTrial: trial, ShotID: snapshot.Shots[i].ID, ShotInputHash: digest(jsonBytes(snapshot.Shots[i])), Input: snapshot, Config: mockSettings()}
 				job := jobs[i]
 				if s.store.generationBusy(p.ID, "shot_video", job.ShotID, trial) {
 					t.Fatal("distinct video blocked")

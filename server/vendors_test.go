@@ -10,7 +10,7 @@ import (
 )
 
 func TestVendorRegistryPreservesLegacySettings(t *testing.T) {
-	old := defaultSettings()
+	old := mockSettings()
 	v := withVendorRegistry(old)
 	if v.RegistryVersion != 1 || len(v.Vendors) != 4 {
 		t.Fatal("legacy registry missing", v)
@@ -87,7 +87,7 @@ func TestVendorSnapshotAndQuoteVersionBoundary(t *testing.T) {
 func cliTask(t *testing.T, s *Studio) Task {
 	t.Helper()
 	p := createProject(t, s)
-	job := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: defaultSettings()}
+	job := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: mockSettings()}
 	_, e := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", job.ID, p.ID, "running", jsonBytes(job), jsonBytes(p), jsonBytes(job.Config))
 	if e != nil {
 		t.Fatal(e)

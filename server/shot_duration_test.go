@@ -6,7 +6,7 @@ import (
 )
 
 func durationSettings() Settings {
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	cfg.Video.Model = "doubao-seedance-2-0-mini-260615"
 	return cfg

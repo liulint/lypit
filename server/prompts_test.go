@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func defaultPromptMap() map[string]string { return snapshotPrompts(defaultSettings()).PromptTemplates }
+func defaultPromptMap() map[string]string { return snapshotPrompts(mockSettings()).PromptTemplates }
 
 func TestPromptCatalogValidationAndLiteralSubstitution(t *testing.T) {
 	if len(promptDefinitions) != 10 {
@@ -32,7 +32,7 @@ func TestPromptCatalogValidationAndLiteralSubstitution(t *testing.T) {
 			}
 			vars[key] = "literal-{{do_not_expand}}"
 		}
-		job := Task{PromptTemplatesVersion: 1, Config: snapshotPrompts(defaultSettings())}
+		job := Task{PromptTemplatesVersion: 1, Config: snapshotPrompts(mockSettings())}
 		text, err := job.renderPrompt(d.ID, "legacy", vars)
 		if err != nil || !strings.Contains(text, "literal-{{do_not_expand}}") {
 			t.Fatal(d.ID, err)
@@ -43,7 +43,7 @@ func TestPromptCatalogValidationAndLiteralSubstitution(t *testing.T) {
 			}
 		}
 	}
-	job := Task{PromptTemplatesVersion: 1, Config: defaultSettings()}
+	job := Task{PromptTemplatesVersion: 1, Config: mockSettings()}
 	if _, err := job.renderPrompt("video", "legacy", nil); err == nil {
 		t.Fatal("missing snapshot silently fell back")
 	}
@@ -207,7 +207,7 @@ func TestManagedTextStagesSendEditedTemplatesAndRecoverWithoutResubmission(t *te
 			}))
 			defer server.Close()
 			t.Setenv("TEXT_API_KEY", "local-test-only")
-			cfg := snapshotPrompts(defaultSettings())
+			cfg := snapshotPrompts(mockSettings())
 			cfg.Mode = "remote"
 			cfg.Text.Base = server.URL
 			cfg.PromptTemplates[key] += "\nedited-" + key

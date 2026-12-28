@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -46,6 +47,35 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it("tests an unsaved vendor only on click and invalidates the result after editing", async () => {
+  const settings: Settings = {version:1,registry_version:1,mode:"remote",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""}};
+  const save = vi.fn();
+  const fetcher = vi.fn(async () => new Response(JSON.stringify({reply:"hello",elapsed_ms:25,message:"hello 文本调用成功"})));
+  vi.stubGlobal("fetch",fetcher);
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={save}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"新增厂商"}));
+  fireEvent.mouseDown(screen.getByRole("combobox",{name:"厂商类型"}));
+  expect(screen.queryByRole("option",{name:"自定义兼容 API"})).toBeNull();
+  fireEvent.click(await screen.findByRole("option",{name:"OpenAI"}));
+  fireEvent.change(screen.getByLabelText("厂商名称"),{target:{value:"我的厂商"}});
+  fireEvent.change(screen.getByLabelText("API Key"),{target:{value:"draft-key"}});
+  fireEvent.change(screen.getByLabelText("测试文本模型 ID"),{target:{value:"gpt-test"}});
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"发送 hello 测试（1次）"}));
+  expect(await screen.findByText(/返回：hello（25 ms）/)).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0]).toBeDefined();
+  const [url,init] = (fetcher.mock.calls as unknown as [string,RequestInit][])[0];
+  expect(url).toBe("/api/vendors/test");
+  expect(JSON.parse(String(init.body))).toMatchObject({vendor:{name:"我的厂商",kind:"openai"},api_key:"draft-key",model:"gpt-test"});
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("测试文本模型 ID"),{target:{value:"gpt-other"}});
+  expect(screen.queryByText(/返回：hello（25 ms）/)).toBeNull();
+  fetcher.mockImplementation(async () => new Response(JSON.stringify({error:"HTTP 401，检查密钥"}),{status:400}));
+  fireEvent.click(screen.getByRole("button",{name:"发送 hello 测试（1次）"}));
+  expect(await screen.findByText("HTTP 401，检查密钥")).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
 it("defaults both concurrency fields to two and saves independent service limits", () => {
   const settings: Settings = {version:1,registry_version:1,mode:"mock",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""}};
   const save = vi.fn();
@@ -72,8 +102,7 @@ it("configures vendors separately and reuses a CLI connection across services", 
   fireEvent.click(await screen.findByRole("option", {name:"Codex CLI"}));
   fireEvent.change(screen.getByLabelText("厂商名称"), {target:{value:"我的 Codex"}});
   expect(screen.queryByLabelText("API根地址")).toBeNull();
-  fireEvent.click(screen.getByRole("button", {name:"保存到配置草稿"}));
-  fireEvent.click(screen.getByRole("button", {name:"保存配置"}));
+  fireEvent.click(screen.getByRole("button", {name:"保存厂商"}));
   const cfg = save.mock.calls[0][0] as Settings;
   expect(save.mock.calls[0][0].section).toBe("vendors");
   save.mockClear();
@@ -94,34 +123,31 @@ it("keeps Claude image, voice and video capabilities unavailable", () => {
   for (const cap of ["image", "voice", "video"] as const) expect(vendorSupports(v, cap)).toBe(false);
 });
 
-it("accepts an API key directly, keeps it separate from settings, and hides it when editing again", async () => {
-  const save = vi.fn();
-  const settings: Settings = { version: 1, registry_version: 1, mode: "mock", vendors: [], text: { model: "" }, image: { model: "" }, video: { model: "" }, voice: { model: "" } };
-  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={save} /></StudioProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "新增厂商" }));
-  fireEvent.change(screen.getByLabelText("厂商名称"), { target: { value: "视频厂商" } });
-  expect(screen.queryByLabelText("凭据环境变量名")).toBeNull();
-  const input = screen.getByLabelText("API Key") as HTMLInputElement;
-  expect(input.type).toBe("text");
+it("saves a vendor once, retains the key on save failure, and never stores it inside settings", async () => {
+  const save = vi.fn().mockRejectedValue(new Error("配置版本已更新，请刷新后保存"));
+  const settings: Settings = { version:1,registry_version:1,mode:"remote",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""} };
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={save}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"接入 OpenAI"}));
+  const input=screen.getByLabelText("API Key") as HTMLInputElement;
   expect(input.autocomplete).toBe("off");
   expect(input.getAttribute("data-1p-ignore")).toBe("true");
   expect(input.closest(".api-key-masked")).not.toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  fireEvent.click(screen.getByRole("button",{name:"显示 API Key"}));
   expect(input.closest(".api-key-masked")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "隐藏 API Key" }));
-  expect(input.closest(".api-key-masked")).not.toBeNull();
-  fireEvent.change(input, { target: { value: "test-only-browser-secret" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存到配置草稿" }));
-  await waitFor(() => expect(screen.queryByLabelText("API Key")).toBeNull());
-  expect(save).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
-  expect((await screen.findByLabelText("API Key") as HTMLInputElement).value).toBe("");
-  fireEvent.click(screen.getByRole("button", { name: "保存到配置草稿" }));
-  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-  const payload = save.mock.calls[0][0];
-  expect(payload.vendors[0].key_mode).toBe("local");
+  fireEvent.click(screen.getByRole("button",{name:"隐藏 API Key"}));
+  fireEvent.change(input,{target:{value:"test-only-browser-secret"}});
+  expect((screen.getByLabelText("API根地址") as HTMLInputElement).readOnly).toBe(true);
+  fireEvent.click(screen.getByRole("button",{name:"修改地址"}));
+  expect((screen.getByLabelText("API根地址") as HTMLInputElement).readOnly).toBe(false);
+  fireEvent.click(screen.getByRole("button",{name:"保存厂商"}));
+  expect(save).toHaveBeenCalledTimes(1);
+  const payload=save.mock.calls[0][0];
   expect(payload.api_keys[payload.vendors[0].id]).toBe("test-only-browser-secret");
   expect(JSON.stringify(payload.vendors)).not.toContain("test-only-browser-secret");
+  await screen.findByText("配置版本已更新，请刷新后保存");
+  // A failed parent save keeps the editor mounted and preserves the typed key.
+  expect((screen.getByLabelText("API Key") as HTMLInputElement).value).toBe("test-only-browser-secret");
+  expect(screen.queryByRole("button",{name:"保存到配置草稿"})).toBeNull();
 });
 
 it("keeps a saved local key when its replacement field is left empty", async () => {
@@ -131,8 +157,7 @@ it("keeps a saved local key when its replacement field is left empty", async () 
   fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
   expect((screen.getByLabelText("API Key") as HTMLInputElement).value).toBe("");
   fireEvent.change(screen.getByLabelText("厂商名称"), { target: { value: "改名厂商" } });
-  fireEvent.click(screen.getByRole("button", { name: "保存到配置草稿" }));
-  fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存厂商" }));
   expect(save.mock.calls[0][0].api_keys).toEqual({});
   expect(save.mock.calls[0][0].vendors[0].credential_id).toBe("a".repeat(24));
 });
@@ -281,4 +306,94 @@ it("shows the persistent data directory and reports backup failures and completi
   fireEvent.click(screen.getByRole("button",{name:"备份全部数据"}));
   await screen.findByText("完整备份已保存");
   expect(screen.getByText("/users/test/Lypit Studio Backups/snapshot")).toBeTruthy();
+});
+
+
+it("inspects a draft CLI for free, tests an exact routed model, then explicitly adopts it", async () => {
+  const settings: Settings = {version:1,registry_version:1,mode:"remote",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""}};
+  const save = vi.fn();
+  const fetcher = vi.fn(async (path:string, init?:RequestInit) => {
+    if (path.endsWith("/vendors/inspect")) return new Response(JSON.stringify({ready:true,executable:"/Users/guest/.local/bin/codex",version:"0.167.0",message:"已找到程序",default_model:"remote-magpie/group/codex",config_note:"本地配置",catalog:{models:[{id:"remote-magpie/group/6.1sol",name:"Sol",capabilities:["text"],services:["text"],verified:false}]}}));
+    expect(path).toBe("/api/vendors/test");
+    expect(JSON.parse(String(init?.body)).model).toBe("remote-magpie/group/6.1sol");
+    return new Response(JSON.stringify({reply:"hello",message:"成功",elapsed_ms:15}));
+  });
+  vi.stubGlobal("fetch",fetcher);
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={save}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"新增厂商"}));
+  fireEvent.mouseDown(screen.getByRole("combobox",{name:"厂商类型"}));
+  fireEvent.click(await screen.findByRole("option",{name:"Codex CLI"}));
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"检测 CLI 环境（免费）"}));
+  await screen.findByText("/Users/guest/.local/bin/codex");
+  expect(screen.getByText("remote-magpie/group/codex")).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  fireEvent.mouseDown(screen.getByRole("combobox",{name:"本地缓存模型（未验证权限）"}));
+  fireEvent.click(await screen.findByRole("option",{name:/Sol/}));
+  fireEvent.click(screen.getByRole("button",{name:"发送 hello 测试（1次）"}));
+  const adopt = await screen.findByRole("button",{name:"保存并用于文字服务"});
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(adopt);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0][0]).toMatchObject({section:"vendors",setup_text:{model:"remote-magpie/group/6.1sol"}});
+  expect(save.mock.calls[0][0].setup_text.vendor_id).toBe(save.mock.calls[0][0].vendors[0].id);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("shows structured failure diagnostics and invalidates them when the model changes", async () => {
+  const settings: Settings = {version:1,registry_version:1,mode:"remote",vendors:[{id:"c",name:"Codex",type:"cli",cli:"codex"}],text:{vendor_id:"c",model:"wrong"},image:{model:""},video:{model:""},voice:{model:""}};
+  vi.stubGlobal("fetch",vi.fn(async () => new Response(JSON.stringify({error:"模型不存在",diagnostic:{executable:"/bin/codex",model:"wrong",elapsed_ms:22064,exit_code:1,category:"model_not_found",stdout:"knows no model",stderr:"426 Upgrade Required",truncated:false}}),{status:400})));
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={vi.fn()}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:/编\s*辑/}));
+  fireEvent.click(screen.getByRole("button",{name:"发送 hello 测试（1次）"}));
+  await screen.findByText("模型不存在");
+  expect(screen.getByText(/knows no model/)).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"保存并用于文字服务"})).toBeNull();
+  fireEvent.change(screen.getByLabelText("测试文本模型 ID"),{target:{value:"full/routed/model"}});
+  expect(screen.queryByText("查看脱敏诊断（可复制）")).toBeNull();
+});
+
+
+it("discovers models with an unsaved API key and uses the selected full ID for hello", async () => {
+  const settings: Settings = {version:1,registry_version:1,mode:"remote",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""}};
+  const save=vi.fn();
+  const fetcher=vi.fn(async(path:string,init?:RequestInit)=> {
+    const body=JSON.parse(String(init?.body));
+    expect(body.api_key).toBe("draft-secret");
+    if(path==="/api/vendors/models") return new Response(JSON.stringify({models:[{id:"provider/full-text",name:"My text",services:["text"],capabilities:["text"]},{id:"image-only",name:"Image",services:["image"],capabilities:["image"]}],source:"厂商接口"}));
+    expect(path).toBe("/api/vendors/test");
+    expect(body.model).toBe("provider/full-text");
+    return new Response(JSON.stringify({reply:"hello",message:"成功",elapsed_ms:10}));
+  });
+  vi.stubGlobal("fetch",fetcher);
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={save}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"接入 OpenAI"}));
+  fireEvent.change(screen.getByLabelText("API Key"),{target:{value:"draft-secret"}});
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"获取可用模型（不调用模型）"}));
+  await screen.findByText(/2 个模型 · 厂商接口/);
+  const model=screen.getByRole("combobox",{name:"测试文本模型 ID"});
+  fireEvent.focus(model); fireEvent.mouseDown(model);
+  fireEvent.change(model,{target:{value:"provider"}});
+  fireEvent.click(await screen.findByText("My text · provider/full-text"));
+  expect(screen.queryByText("Image · image-only")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"发送 hello 测试（1次）"}));
+  fireEvent.click(await screen.findByRole("button",{name:"保存并用于文字服务"}));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0][0]).toMatchObject({section:"vendors",setup_text:{model:"provider/full-text"}});
+});
+
+it("ignores an obsolete model response after changing the draft key", async () => {
+  const settings: Settings = {version:1,registry_version:1,mode:"remote",vendors:[],text:{model:""},image:{model:""},video:{model:""},voice:{model:""}};
+  let finish!:(response:Response)=>void;
+  vi.stubGlobal("fetch",vi.fn(()=>new Promise<Response>(resolve=>{finish=resolve})));
+  render(<StudioProvider><ServiceSettings page="vendors" settings={settings} credentials={{}} busy={false} save={vi.fn()}/></StudioProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"接入 OpenAI"}));
+  fireEvent.change(screen.getByLabelText("API Key"),{target:{value:"first-key"}});
+  fireEvent.click(screen.getByRole("button",{name:"获取可用模型（不调用模型）"}));
+  fireEvent.change(screen.getByLabelText("API Key"),{target:{value:"second-key"}});
+  await act(async()=>finish(new Response(JSON.stringify({models:[{id:"old-model",name:"Old",services:["text"]}],source:"旧凭据"}))));
+  expect(screen.queryByText(/旧凭据/)).toBeNull();
+  fireEvent.focus(screen.getByRole("combobox",{name:"测试文本模型 ID"}));
+  expect(screen.queryByText("Old · old-model")).toBeNull();
 });

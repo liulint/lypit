@@ -104,7 +104,7 @@ func TestDialogueQuoteDoesNotRequireVoice(t *testing.T) {
 		p = getProject(t, s, p.ID)
 	}
 	p = lock(t, s, p, "boards")
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	quote, e := s.quoteFor(p, cfg, "videos")
 	if e != nil || len(quote.Items) != 1 {
 		t.Fatal("dialogue charged for voice", quote, e)

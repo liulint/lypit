@@ -78,7 +78,16 @@ CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, project_id TEXT NOT NULL R
 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project_id,status);
 CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), status TEXT NOT NULL, response BLOB, remote_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id), revision INTEGER NOT NULL, body TEXT NOT NULL, UNIQUE(project_id,revision));
-PRAGMA user_version=1;`)
+`)
+		if err != nil {
+			return err
+		}
+		if version < 2 {
+			if err = migrateRealServices(tx); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(fmt.Sprintf("PRAGMA user_version=%d", dataSchemaVersion))
 		return err
 	})
 	if e != nil {

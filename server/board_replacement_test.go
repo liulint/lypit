@@ -18,7 +18,7 @@ func stoppedMissingBoard(t *testing.T, s *Studio) (Project, Task) {
 		t.Fatal(err)
 	}
 	input, _ := decodeBody[Project](jsonBytes(p))
-	old := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "failed", Input: input, Mode: "mock", Config: defaultSettings(), BoardImagesPerShot: 1}
+	old := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "failed", Input: input, Mode: "mock", Config: mockSettings(), BoardImagesPerShot: 1}
 	old.Config.Image = Endpoint{Transport: "cli", CLI: "codex", Executable: "/never-launch-this-cli", Model: "test"}
 	if _, err := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", old.ID, p.ID, old.Status, jsonBytes(old), jsonBytes(old.Input), jsonBytes(old.Config)); err != nil {
 		t.Fatal(err)

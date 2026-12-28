@@ -19,7 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const dataSchemaVersion = 1
+const dataSchemaVersion = 2
 
 type dataBackupManifest struct {
 	Schema  int               `json:"schema"`

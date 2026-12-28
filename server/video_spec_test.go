@@ -24,7 +24,7 @@ func TestVideoSpecDefaultsAndPersistence(t *testing.T) {
 	if stored.AspectRatio != "16:9" || stored.Duration != 93 {
 		t.Fatal("spec not persisted")
 	}
-	q, e := s.quoteFor(stored, defaultSettings(), "analyze")
+	q, e := s.quoteFor(stored, mockSettings(), "analyze")
 	if e != nil || q.AspectRatio != "16:9" || q.Duration != 93 {
 		t.Fatal("quote spec lost", e, q)
 	}

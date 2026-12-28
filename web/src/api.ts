@@ -126,7 +126,7 @@ export type ModelPricing = { rows: { label: string; condition?: string; amount: 
 export type CatalogModel = { id: string; name: string; capabilities: string[]; services: Capability[]; verified: boolean; pricing?: ModelPricing };
 export type ModelCatalog = { models: CatalogModel[]; source: string; updated: string; stale: boolean; error?: string };
 export type Vendor = {
-  kind?: "codex" | "claude" | "ark" | "bailian" | "custom" | "minimax";
+  kind?: "codex" | "claude" | "ark" | "bailian" | "custom" | "openai" | "minimax";
   region?: string;
   workspace?: string;
   key_mode?: "local" | "env";
@@ -159,7 +159,7 @@ export type Settings = {
   voice: Endpoint;
   music?: Endpoint;
 };
-export type SettingsUpdate = Settings & { api_keys?: Record<string, string>; section?: "vendors" | "services" };
+export type SettingsUpdate = Settings & { setup_text?: Endpoint; api_keys?: Record<string, string>; section?: "vendors" | "services" };
 export const stageNames: Record<string, string> = {
   analyze: "故事分析",
   masters: "角色主图",
@@ -189,6 +189,10 @@ export const blocked = (t: Task) =>
   );
 export const media = (file: string) =>
   `/media/${file.split("/").map(encodeURIComponent).join("/")}`;
+export type CLIHelloDiagnostic = {executable:string;model:string;elapsed_ms:number;exit_code:number;category?:string;stdout:string;stderr:string;truncated:boolean};
+export class APIError extends Error {
+  constructor(message: string, public diagnostic?: CLIHelloDiagnostic) { super(message); }
+}
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -215,7 +219,7 @@ export async function api<T>(
     .json()
     .catch(() => ({ error: "服务响应格式异常，请检查后端是否正在运行" }));
   if (!response.ok)
-    throw new Error(data.error || `请求失败（${response.status}）`);
+    throw new APIError(data.error || `请求失败（${response.status}）`, data.diagnostic);
   return data as T;
 }
 

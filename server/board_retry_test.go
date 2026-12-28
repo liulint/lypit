@@ -119,7 +119,7 @@ func TestShotRequestAdviceErrorsAndFailurePreserveOriginal(t *testing.T) {
 	s := testStudio(t)
 	p := readyRetryProject(t, s)
 	for _, v := range []ShotRequest{{ShotID: p.Shots[0].ID, Feedback: " "}, {ShotID: "missing", Feedback: "近景"}, {ShotID: p.Shots[0].ID, Feedback: strings.Repeat("字", 1001)}} {
-		if _, e := s.quoteFor(p, defaultSettings(), "board_retry", v); e == nil {
+		if _, e := s.quoteFor(p, mockSettings(), "board_retry", v); e == nil {
 			t.Fatal("invalid retry accepted", v.ShotID)
 		}
 	}
@@ -137,7 +137,7 @@ func TestShotRequestAdviceErrorsAndFailurePreserveOriginal(t *testing.T) {
 		t.Fatal("failed retry replaced original", e)
 	}
 	p.BoardsLocked = true
-	if _, e = s.quoteFor(p, defaultSettings(), "board_retry", ShotRequest{ShotID: p.Shots[0].ID, Feedback: "近景"}); e == nil {
+	if _, e = s.quoteFor(p, mockSettings(), "board_retry", ShotRequest{ShotID: p.Shots[0].ID, Feedback: "近景"}); e == nil {
 		t.Fatal("locked storyboard changed")
 	}
 }

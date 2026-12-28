@@ -20,11 +20,11 @@ func approveFirstVideoShot(t *testing.T, s *Studio, p Project) Project {
 func TestShotVideoQuoteBeforeOtherShotsAndWithoutVoiceProvider(t *testing.T) {
 	s := testStudio(t)
 	p := readyRetryProject(t, s)
-	if _, e := s.quoteFor(p, defaultSettings(), "shot_video", ShotRequest{ShotID: p.Shots[0].ID}); e == nil {
+	if _, e := s.quoteFor(p, mockSettings(), "shot_video", ShotRequest{ShotID: p.Shots[0].ID}); e == nil {
 		t.Fatal("unapproved source accepted")
 	}
 	p = approveFirstVideoShot(t, s, p)
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	cfg.Video.Model = "video-model"
 	t.Setenv("ARK_API_KEY", "test-key")
@@ -129,7 +129,7 @@ func TestShotVideoIntegration(t *testing.T) {
 	request(t, s, "PUT", "/api/projects/"+p.ID+"/shots/"+q.ID, map[string]any{"revision": p.Revision, "selected": q.Selected, "approved": true, "narration": q.Narration}, 200)
 	p = getProject(t, s, p.ID)
 	p = lock(t, s, p, "boards")
-	quote, e := s.quoteFor(p, defaultSettings(), "videos")
+	quote, e := s.quoteFor(p, mockSettings(), "videos")
 	if e != nil || len(quote.Items) != 1 || quote.Items[0].Count != 1 {
 		t.Fatal("batch did not reuse generated clip", quote, e)
 	}

@@ -19,7 +19,7 @@ func TestVideoInputModesAndLegacyPayload(t *testing.T) {
 		if mode == "first_last" {
 			end = p.Shots[1].ID
 		}
-		input, e := s.videoInput(p, p.Shots[0], defaultSettings(), mode, end)
+		input, e := s.videoInput(p, p.Shots[0], mockSettings(), mode, end)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -56,13 +56,13 @@ func TestVideoInputModesAndLegacyPayload(t *testing.T) {
 	if e != nil || legacy["content"].([]map[string]any)[1]["role"] != "reference_image" {
 		t.Fatal("old task semantics changed", e)
 	}
-	if _, e = s.videoInput(p, p.Shots[0], defaultSettings(), "continue", ""); e == nil {
+	if _, e = s.videoInput(p, p.Shots[0], mockSettings(), "continue", ""); e == nil {
 		t.Fatal("first shot can extend an absent previous clip")
 	}
-	if _, e = s.videoInput(p, p.Shots[0], defaultSettings(), "first_last", "missing"); e == nil {
+	if _, e = s.videoInput(p, p.Shots[0], mockSettings(), "first_last", "missing"); e == nil {
 		t.Fatal("unconfirmed end frame accepted")
 	}
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	cfg.Video.Model = "doubao-seedance-1-5-pro-test"
 	if _, e = s.videoInput(p, p.Shots[0], cfg, "reference", ""); e == nil {
@@ -113,7 +113,7 @@ func TestVideoContinuationIntegration(t *testing.T) {
 		t.Fatal("upstream replacement did not invalidate continuation")
 	}
 	p = lock(t, s, p, "boards")
-	if _, e := s.quoteFor(p, defaultSettings(), "render"); e == nil {
+	if _, e := s.quoteFor(p, mockSettings(), "render"); e == nil {
 		t.Fatal("stale continuation allowed into final film")
 	}
 }
@@ -121,7 +121,7 @@ func TestVideoContinuationIntegration(t *testing.T) {
 func TestVideoRecoveryDoesNotRebuildUnavailableInputs(t *testing.T) {
 	s := testStudio(t)
 	job := cliTask(t, s)
-	job.Config = defaultSettings()
+	job.Config = mockSettings()
 	job.Stage = "shot_video"
 	job.VideoInputs = []VideoInput{{ShotID: "s", Mode: "continue", SourceVideo: "missing.mp4", SourceTaskID: "missing"}}
 	_, e := s.store.db.Exec("INSERT INTO attempts(id,task_id,status,response) VALUES(?,?,'received',?)", job.ID+":video-s", job.ID, []byte(`{"id":"original-remote-task"}`))

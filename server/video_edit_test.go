@@ -112,7 +112,7 @@ func TestVideoEditRejectsUnknownModelsReceiptsAndOtherShotSources(t *testing.T) 
 func TestVideoEditUnknownSubmissionDoesNotRebuildOrResubmit(t *testing.T) {
 	s := testStudio(t)
 	job := cliTask(t, s)
-	job.Config = defaultSettings()
+	job.Config = mockSettings()
 	job.Stage = "shot_video"
 	job.VideoInputs = []VideoInput{{ShotID: "s", Mode: "edit_video", SourceVideo: "missing.mp4", SourceHash: "missing"}}
 	if _, err := s.store.db.Exec("INSERT INTO attempts(id,task_id,status) VALUES(?,?,'unknown')", job.ID+":video-s", job.ID); err != nil {

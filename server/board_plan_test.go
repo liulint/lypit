@@ -63,7 +63,7 @@ func TestBoardPlanningRequiresReviewAndPreservesExistingMedia(t *testing.T) {
 	if string(jsonBytes(p.Shots)) != old || len(p.PlannedShots) == 0 {
 		t.Fatal("planning replaced media")
 	}
-	if _, err := s.quoteFor(Project{Duration: 30}, defaultSettings(), "boards"); err == nil {
+	if _, err := s.quoteFor(Project{Duration: 30}, mockSettings(), "boards"); err == nil {
 		t.Fatal("unreviewed image quote accepted")
 	}
 	request(t, s, "PUT", "/api/projects/"+p.ID+"/board-plan", map[string]any{"revision": p.Revision, "shots": p.PlannedShots, "approve": false}, 200)
@@ -87,7 +87,7 @@ func TestBoardPlanningRequiresReviewAndPreservesExistingMedia(t *testing.T) {
 	if !p.PlanApproved || p.PlanVersion != 2 || string(jsonBytes(p.PreviousShots)) != old {
 		t.Fatal("approval lost historical media")
 	}
-	q, err := s.quoteFor(p, defaultSettings(), "boards")
+	q, err := s.quoteFor(p, mockSettings(), "boards")
 	if err != nil || len(q.Items) != 1 || q.Items[0].Count != len(p.Shots) {
 		t.Fatal("wrong image scope", q, err)
 	}

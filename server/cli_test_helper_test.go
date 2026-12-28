@@ -26,6 +26,14 @@ func init() {
 	if err != nil {
 		return
 	}
+	if marker := os.Getenv("LYPIT_TEST_CLI_MARKER"); marker != "" {
+		f, err := os.OpenFile(marker, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err == nil {
+			args, _ := json.Marshal(os.Args[1:])
+			_, _ = f.Write(append(args, '\n'))
+			f.Close()
+		}
+	}
 	prompt, _ := io.ReadAll(os.Stdin)
 	_ = os.WriteFile("prompt.txt", prompt, 0600)
 	_ = os.WriteFile("args.txt", []byte(strings.Join(os.Args[1:], "\n")), 0600)
@@ -55,6 +63,10 @@ func init() {
 		for {
 			time.Sleep(time.Second)
 		}
+	case "hello-model-404":
+		_, _ = os.Stdout.WriteString(`{"type":"turn.failed","error":{"message":"unexpected status 404 Not Found: magpie knows no model group/codex"}}` + "\n")
+		_, _ = os.Stderr.WriteString("426 Upgrade Required; Authorization: Bearer " + os.Getenv("LYPIT_TEST_SECRET_TOKEN") + "\n")
+		os.Exit(1)
 	case "fail":
 		_, _ = os.Stderr.WriteString("CLI diagnostic: inference failed\nAuthorization: Bearer " + os.Getenv("LYPIT_TEST_SECRET_TOKEN") + "\n")
 		os.Exit(1)

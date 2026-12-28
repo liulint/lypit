@@ -1,0 +1,10 @@
+{
+  "name": "lypit-studio-workspace",
+  "private": true,
+  "scripts": {
+    "package": "node scripts/package.mjs",
+    "package:mac": "node scripts/package.mjs mac",
+    "package:windows": "node scripts/package.mjs windows",
+    "package:all": "node scripts/package.mjs all"
+  }
+}

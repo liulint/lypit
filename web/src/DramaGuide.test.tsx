@@ -6,7 +6,7 @@ import DramaGuide from "./DramaGuide";
 import type {Doc,Job,Work,Media} from "./drama";
 const w={id:"a".repeat(24),title:"第一堂课",duration:33,aspect:"9:16",idea:"教学故事梗概",form:"写实剧情",context:{series:{settings:"很长的共用设定".repeat(500)},media:[],previous:[]}} as unknown as Work;
 const script:Doc={kind:"script",text:"",hash:"",state:"draft",entries:[],issues:[],inputs:{},version:0,path:"",accepted_hash:""};
-beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(async(url:string,init?:RequestInit)=>{if(!url.endsWith("/video-starts"))throw new Error(`Unexpected request ${url}`);const req=JSON.parse(String(init?.body||"{}"));return {ok:true,json:async()=>[1,2].map(n=>({entry:`MOTION-EP001-00${n}`,recommended:"board",reason:"测试分镜关系未明确",choice:"auto",mode:"board"})).filter(p=>!req.entry||p.entry===req.entry)}}));Object.defineProperty(window,"matchMedia",{value:()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}),writable:true});const computed=window.getComputedStyle;vi.spyOn(window,"getComputedStyle").mockImplementation(el=>computed(el));globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}}});
+beforeEach(()=>{localStorage.clear();vi.stubGlobal("fetch",vi.fn(async(url:string,init?:RequestInit)=>{if(!url.endsWith("/video-starts"))throw new Error(`Unexpected request ${url}`);const req=JSON.parse(String(init?.body||"{}"));return {ok:true,json:async()=>[1,2].map(n=>({entry:`MOTION-EP001-00${n}`,recommended:"board",reason:"测试分镜关系未明确",choice:"auto",mode:"board"})).filter(p=>!req.entry||p.entry===req.entry)}}));Object.defineProperty(window,"matchMedia",{value:()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}),writable:true});const computed=window.getComputedStyle;vi.spyOn(window,"getComputedStyle").mockImplementation(el=>computed(el));globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}}});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()});
 function props(){return {work:w,docs:[script],jobs:[] as Job[],medias:[],loaded:true,busy:false,run:async(fn:()=>Promise<void>)=>{await fn()},refresh:vi.fn(async()=>{}),produce:vi.fn(async()=>{}),advanced:vi.fn(),materials:vi.fn(),onDirty:vi.fn()}}
 it("keeps long shared settings out of the workbench and shows workflow navigation above the content",async()=>{
@@ -174,4 +174,14 @@ it("opens the shot video in a large preview and confirms through the existing ve
  await waitFor(()=>expect(calls).toEqual([{url:`/api/drama/works/${w.id}/media/video/select`,body:{hash:"video-hash",base:""}}]));
  expect(p.refresh).toHaveBeenCalledOnce();expect(p.produce).not.toHaveBeenCalled();
  fireEvent.click(within(dialog).getByRole("button",{name:"关闭"}));await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+});
+
+it("restores the selected workflow phase per work without generating",async()=>{
+ const p=props();const mounted=render(<StudioProvider><DramaGuide {...p}/></StudioProvider>);
+ fireEvent.click(screen.getByRole("button",{name:"做分镜画面"}));
+ fireEvent.click(screen.getByRole("button",{name:"确认分镜画面"}));
+ await waitFor(()=>expect(localStorage.getItem(`lypit.ui.v1.work.${w.id}.phase`)).toBe('"board_media"'));
+ mounted.unmount();render(<StudioProvider><DramaGuide {...p}/></StudioProvider>);
+ await screen.findByRole("heading",{name:"确认分镜画面"});
+ expect(p.produce).not.toHaveBeenCalled();expect(fetch).not.toHaveBeenCalled();
 });

@@ -128,7 +128,7 @@ func TestTextDirectionAcceptanceSampleFitsTimingAndPreservesFidelity(t *testing.
 	if err = validateFaithfulPlan(sample.Project, shots); err != nil {
 		t.Fatal(err)
 	}
-	if err = validatePlanVideoDurations(defaultSettings(), shots); err != nil {
+	if err = validatePlanVideoDurations(mockSettings(), shots); err != nil {
 		t.Fatal(err)
 	}
 	// A short clip must not silently absorb the same amount of speech or action.

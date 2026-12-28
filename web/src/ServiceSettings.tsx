@@ -1,6 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import {
   Alert,
+  AutoComplete,
+  Button as AntButton,
+  ConfigProvider,
+  Collapse,
   Input,
   InputNumber,
   Popconfirm,
@@ -20,6 +24,8 @@ import {
 } from "lucide-react";
 import {
   api,
+  APIError,
+  type CLIHelloDiagnostic,
   type Endpoint,
   type Settings,
   type SettingsUpdate,
@@ -61,18 +67,18 @@ const presets = [
  { value: "ark", label: "火山方舟（豆包）", type: "api", protocol: "ark", base: "https://ark.cn-beijing.volces.com/api/v3" },
  { value: "bailian", label: "阿里百炼（千问）", type: "api", protocol: "openai", base: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
  { value: "minimax", label: "MiniMax（音乐）", type: "api", protocol: "minimax", base: "https://api.minimax.io/v1" },
- { value: "custom", label: "自定义兼容 API", type: "api", protocol: "openai", base: "https://api.openai.com/v1" },
+ { value: "openai", label: "OpenAI", type: "api", protocol: "openai", base: "https://api.openai.com/v1" },
 ] as const;
 const emptyVendor = (): Vendor => ({
   id: crypto.randomUUID(),
-  name: "",
-  kind: "custom",
+  name: "OpenAI",
+  kind: "openai",
   type: "api",
   protocol: "openai",
   base: "https://api.openai.com/v1",
   key_mode: "local",
 });
-const protocolName = (v: Vendor) => presets.find(p => p.value === (v.kind || (v.type === "cli" ? v.cli : v.protocol === "ark" ? "ark" : "custom")))?.label || "自定义兼容 API";
+const protocolName = (v: Vendor) => presets.find(p => p.value === (v.kind || (v.type === "cli" ? v.cli : v.protocol === "ark" ? "ark" : "custom")))?.label || "远程 API";
 export default function ServiceSettings({
   settings,
   credentials,
@@ -86,7 +92,7 @@ export default function ServiceSettings({
   settings: Settings;
   credentials: Record<string, boolean>;
   busy: boolean;
-  save: (s: SettingsUpdate) => void;
+  save: (s: SettingsUpdate) => void | Promise<void>;
   page?: "vendors" | "services";
   supported?: Record<string, string[]>;
   onDirty?: (dirty: boolean) => void;
@@ -118,9 +124,70 @@ export default function ServiceSettings({
   const [v, setV] = useState(settings);
   const [draft, setDraft] = useState<Vendor>();
   const [draftError, setDraftError] = useState("");
-  const [apiKeys, setAPIKeys] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState("");
   const [draftKey, setDraftKey] = useState("");
+  const [customBase, setCustomBase] = useState(false);
   const [showKey, setShowKey] = useState(false);
+  const [testModel, setTestModel] = useState("");
+  const [draftCatalog, setDraftCatalog] = useState<{snapshot:string;catalog:ModelCatalog}>();
+  const [draftCatalogError, setDraftCatalogError] = useState<{snapshot:string;message:string}>();
+  const [discovering, setDiscovering] = useState(false);
+  const discoveryPending = useRef(false);
+  const connectionSnapshot = JSON.stringify([draft, draftKey]);
+  const currentDraftCatalog = draftCatalog?.snapshot === connectionSnapshot ? draftCatalog.catalog : undefined;
+  async function discoverModels() {
+    if (!draft || discoveryPending.current) return;
+    const snapshot = connectionSnapshot;
+    discoveryPending.current = true; setDiscovering(true); setDraftCatalogError(undefined);
+    try {
+      const catalog = await api<ModelCatalog>("/vendors/models", {vendor:draft,api_key:draftKey});
+      if (!Array.isArray(catalog.models)) throw new Error("模型目录格式无效，请手动填写模型 ID");
+      if (alive.current) setDraftCatalog({snapshot,catalog});
+    } catch (e) { if (alive.current) setDraftCatalogError({snapshot,message:e instanceof Error ? e.message : "获取模型失败"}); }
+    finally { discoveryPending.current = false; if (alive.current) setDiscovering(false); }
+  }
+  function openVendor(item: Vendor) {
+    setDraft({...item, key_mode:item.key_mode || "env"});
+    setDraftKey(""); setShowKey(false); setDraftError(""); setCustomBase(false);
+    setTestModel(v.text.vendor_id === item.id ? v.text.model || "" : "");
+    setTestResult(undefined); setInspection(undefined); setInspectError("");
+    setDraftCatalog(undefined); setDraftCatalogError(undefined);
+  }
+  function choosePreset(kind: typeof presets[number]["value"]) {
+    const preset = presets.find(p => p.value === kind)!;
+    const saved = vendors.find(p => (p.kind || (p.type === "cli" ? p.cli : "")) === kind);
+    if (saved) { openVendor(saved); return; }
+    openVendor({...emptyVendor(),kind,name:preset.label,type:preset.type,cli:"cli" in preset ? preset.cli : undefined,protocol:"protocol" in preset ? preset.protocol : undefined,base:"base" in preset ? preset.base : undefined,region:kind === "ark" || kind === "bailian" ? "cn-beijing" : ""});
+  }
+  const [inspection, setInspection] = useState<{snapshot:string;ready:boolean;executable:string;version?:string;message:string;default_model:string;config_note:string;catalog:ModelCatalog}>();
+  const [inspecting, setInspecting] = useState(false);
+  const [inspectError, setInspectError] = useState("");
+  const inspectSnapshot = JSON.stringify([draft?.id, draft?.type, draft?.cli, draft?.executable]);
+  const currentInspection = inspection?.snapshot === inspectSnapshot ? inspection : undefined;
+  async function inspectCLI() {
+    if (!draft || inspecting) return;
+    const snapshot = inspectSnapshot;
+    setInspecting(true); setInspectError("");
+    try {
+      const data = await api<Omit<NonNullable<typeof inspection>, "snapshot">>("/vendors/inspect", {vendor:draft});
+      if (alive.current) setInspection({...data, snapshot});
+    } catch (e) { if (alive.current) setInspectError(e instanceof Error ? e.message : "检测失败"); }
+    finally { if (alive.current) setInspecting(false); }
+  }
+  const [testing, setTesting] = useState(false);
+  const testPending = useRef(false);
+  const [testResult, setTestResult] = useState<{snapshot:string;ok:boolean;message:string;diagnostic?:CLIHelloDiagnostic}>();
+  const testSnapshot = JSON.stringify([draft, draftKey, testModel]);
+  async function testConnection() {
+    if (!draft || testPending.current) return;
+    const snapshot = testSnapshot;
+    testPending.current = true; setTesting(true); setTestResult(undefined);
+    try {
+      const result = await api<{reply:string;elapsed_ms:number;message:string;diagnostic?:CLIHelloDiagnostic}>("/vendors/test", {vendor:draft, model:testModel, api_key:draftKey}, "POST", 65000);
+      if (alive.current) setTestResult({snapshot,ok:true,diagnostic:result.diagnostic,message:`${result.message} 返回：${result.reply}（${result.elapsed_ms} ms）`});
+    } catch (e) { if (alive.current) setTestResult({snapshot,ok:false,diagnostic:e instanceof APIError ? e.diagnostic : undefined,message:e instanceof Error ? e.message : "测试失败；不会自动重试"}); }
+    finally { testPending.current = false; if (alive.current) setTesting(false); }
+  }
   const [toolSystem, setToolSystem] = useState<ToolSystem>();
   const [toolError, setToolError] = useState("");
   const [checkingTools, setCheckingTools] = useState(true);
@@ -155,9 +222,7 @@ export default function ServiceSettings({
     return () => clearInterval(timer);
   }, [toolSystem?.installer?.status]);
   const vendors = v.vendors ?? [];
-  const dirty =
-    JSON.stringify(v) !== JSON.stringify(settings) ||
-    Object.keys(apiKeys).length > 0;
+  const dirty = JSON.stringify(v) !== JSON.stringify(settings);
   const unsaved = dirty || !!draft;
   useEffect(() => { onDirty?.(unsaved); return () => onDirty?.(false); }, [unsaved, onDirty]);
   useEffect(() => {
@@ -166,13 +231,10 @@ export default function ServiceSettings({
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [unsaved]);
-  function saveConfiguration() {
-    const keys = Object.fromEntries(
-      Object.entries(apiKeys).filter(([id]) =>
-        vendors.some(p => p.id === id && p.type === "api" && p.key_mode === "local"),
-      ),
-    );
-    save({ ...v, image_concurrency: v.image_concurrency ?? 2, video_concurrency: v.video_concurrency ?? 2, api_keys: keys, section: page });
+  async function saveConfiguration() {
+    setSaveError("");
+    try { await save({ ...v, image_concurrency: v.image_concurrency ?? 2, video_concurrency: v.video_concurrency ?? 2, section: page }); }
+    catch (e) { if (alive.current) setSaveError(e instanceof Error ? e.message : "配置保存失败，请重试"); }
   }
   function closeVendor() {
     setDraft(undefined);
@@ -181,7 +243,8 @@ export default function ServiceSettings({
   function updateBinding(key: Capability, patch: Partial<Endpoint>) {
     setV({ ...v, [key]: { ...v[key], ...patch } });
   }
-  function applyVendor() {
+  async function saveVendor(useForText = false) {
+    if (busy || testing || discovering || inspecting) return;
     if (!draft) return;
     const item = { ...draft, name: draft.name.trim() };
     if (!item.name) {
@@ -192,7 +255,7 @@ export default function ServiceSettings({
       setDraftError("请填写API地址；使用环境变量时还需填写变量名");
       return;
     }
-    if (item.type === "api" && item.key_mode === "local" && !draftKey && !apiKeys[item.id] && !item.credential_id) {
+    if (item.type === "api" && item.key_mode === "local" && !draftKey && !item.credential_id) {
       setDraftError("请填写 API Key，保存后会在本机加密存储");
       return;
     }
@@ -209,46 +272,53 @@ export default function ServiceSettings({
       );
       return;
     }
-    setAPIKeys(previous => {
-      const next = { ...previous };
-      if (item.type !== "api" || item.key_mode !== "local") delete next[item.id];
-      else if (draftKey) next[item.id] = draftKey;
-      return next;
-    });
-    setDraftKey(""); setShowKey(false);
-    setV({
-      ...v,
-      vendors: vendors.some((p) => p.id === item.id)
-        ? vendors.map((p) => (p.id === item.id ? item : p))
-        : [...vendors, item],
-    });
-    setDraft(undefined);
+    const nextKeys: Record<string,string> = {};
+    if (item.type === "api" && item.key_mode === "local" && draftKey) nextKeys[item.id] = draftKey;
+    const nextVendors = vendors.some(p => p.id === item.id) ? vendors.map(p => p.id === item.id ? item : p) : [...vendors,item];
+    const next: SettingsUpdate = {...v, vendors:nextVendors,api_keys:nextKeys,section:"vendors"};
+    if (useForText) {
+      if (testResult?.snapshot !== testSnapshot || !testResult.ok) return;
+      next.setup_text = {vendor_id:item.id, model:testModel.trim()};
+    }
+    // Keep the form and its in-memory key on failure. The parent remounts this
+    // page with the new version only after a successful, version-checked save.
     setDraftError("");
+    try { await save(next); }
+    catch (e) { if (alive.current) setDraftError(e instanceof Error ? e.message : "厂商保存失败，输入已保留，请重试"); }
   }
   const vendorPanel = (
     <>
       <div className="vendor-section-heading">
         <div>
-          <h2>厂商管理</h2>
-          <p>连接本机 CLI 或远程厂商，再到“服务配置”选择模型。</p>
+          <h2>选择接入方式</h2>
+          <p>选择下方厂商开始接入。填写连接后可直接获取模型、测试并保存。</p>
         </div>
         <Button
           kind="primary"
           disabled={busy}
           onClick={() => {
-            setDraft(emptyVendor());
-            setDraftKey(""); setShowKey(false);
-            setDraftError("");
+            openVendor(emptyVendor());
           }}
         >
           <Plus size={16} />
           新增厂商
         </Button>
       </div>
+      <div className="vendor-catalog" aria-label="选择接入厂商">
+        {presets.map(preset => {
+          const count = vendors.filter(p => (p.kind || (p.type === "cli" ? p.cli : "")) === preset.value).length;
+          return <AntButton key={preset.value} className="vendor-preset" disabled={busy} aria-label={`接入 ${preset.label}`} onClick={() => choosePreset(preset.value)}>
+            {preset.type === "cli" ? <Terminal size={20} /> : <Cloud size={20} />}
+            <span><strong>{preset.label}</strong><small>{preset.type === "cli" ? "使用本机 CLI 账户" : "使用 API Key 连接"}</small></span>
+            <Tag color={count ? "success" : undefined}>{count ? `已添加 ${count} 个` : "未配置"}</Tag>
+          </AntButton>;
+        })}
+      </div>
+      <div className="vendor-section-heading"><h2>我的连接</h2><span>{vendors.length} 个厂商连接</span></div>
       <div className="vendor-cards">
         {vendors.length === 0 && <p>还没有厂商，点击“新增厂商”连接本地 CLI 或远程 API。</p>}
         {vendors.map(p => {
-          const changed = JSON.stringify(p) !== JSON.stringify(settings.vendors.find(old => old.id === p.id)) || !!apiKeys[p.id];
+          const changed = JSON.stringify(p) !== JSON.stringify(settings.vendors.find(old => old.id === p.id));
           const used = capabilities.filter(c => v[c.key]?.vendor_id === p.id);
           const cat = catalogs[p.id];
           return <article className="vendor-card" key={p.id}>
@@ -262,14 +332,14 @@ export default function ServiceSettings({
             <p role="status">{catalogLoading[p.id] ? "正在获取模型…" : cat ? `${cat.models.length} 个模型 · ${new Date(cat.updated).toLocaleString()}${cat.stale ? " · 缓存已过期" : ""}` : "尚未获取模型目录"}</p>
             {(catalogErrors[p.id] || cat?.error) && <Alert type="warning" showIcon title={catalogErrors[p.id] || cat?.error} />}
             <div className="vendor-actions">
-              <Button disabled={busy} onClick={() => { setDraft({...p, key_mode: p.key_mode || "env"}); setDraftKey(""); setShowKey(false); setDraftError(""); }}>编辑</Button>
+              <Button disabled={busy} onClick={() => { openVendor(p); }}>编辑</Button>
               <>
                 <Button disabled={busy || changed || catalogLoading[p.id]} onClick={() => void loadModels(p.id, true)}>{cat ? "刷新模型" : "获取模型"}</Button>
                 <Button disabled={!cat} onClick={() => setViewModels(p.id)}>查看模型</Button>
               </>
               <Popconfirm disabled={busy || used.length > 0} title="移除此厂商？" description="历史任务会保留原配置快照。" onConfirm={() => setV({...v, vendors: vendors.filter(x => x.id !== p.id)})}><span><Button disabled={busy || used.length > 0}>移除</Button></span></Popconfirm>
             </div>
-            {changed && <small>先保存厂商，再获取模型目录。</small>}
+            {changed && <small>编辑连接时可直接查询当前凭据的模型，无需预先保存。</small>}
           </article>;
         })}
       </div>
@@ -376,16 +446,17 @@ export default function ServiceSettings({
         </div>
         <div className="inline-actions">
           {dirty && <Tag color="gold">有未保存修改</Tag>}
-          <Button
+          {(page === "services" || dirty) && <Button
             kind="primary"
             disabled={busy || !dirty}
             onClick={saveConfiguration}
           >
             <Settings2 size={16} />
             保存配置
-          </Button>
+          </Button>}
         </div>
       </div>
+      {saveError && <Alert type="error" showIcon title={saveError} />}
       {page === "services" && <section className="panel service-concurrency">
         <div className="service-section-intro"><h2>生成并发</h2>
         <p>每个作品同时生成的数量，按厂商限流和本机性能调整。</p></div>
@@ -446,17 +517,18 @@ export default function ServiceSettings({
               <Button onClick={closeVendor}>取消</Button>
               <Button
                 kind="primary"
-                disabled={!draft.name.trim()}
-                onClick={applyVendor}
+                disabled={busy || testing || discovering || inspecting || !draft.name.trim()}
+                onClick={() => saveVendor()}
               >
-                保存到配置草稿
+                保存厂商
               </Button>
             </div>
           }
         >
           <p className="modal-intro">
-            先选择厂商类型，再配置连接。保存到草稿后，点击页面“保存配置”生效。
+            填写连接后可先获取模型、再测试。点击“保存厂商”直接生效，无需再保存整页。
           </p>
+          <ConfigProvider componentDisabled={busy}>
           {draftError && (
             <Alert
               type="error"
@@ -466,10 +538,11 @@ export default function ServiceSettings({
             />
           )}
           <Field label="厂商类型">
-            <Select value={draft.kind || (draft.type === "cli" ? draft.cli : draft.protocol === "ark" ? "ark" : "custom")} options={[...presets]} virtual={false} onChange={kind => {
-              const preset = presets.find(p => p.value === kind)!;
-              setDraft({...draft, kind, name: draft.name || preset.label, type: preset.type, cli: "cli" in preset ? preset.cli : undefined, protocol: "protocol" in preset ? preset.protocol : undefined, base: "base" in preset ? preset.base : undefined, region: kind === "bailian" || kind === "ark" ? "cn-beijing" : "", workspace: "", credential_id: undefined, key_mode: "local", key_env: ""});
-              setDraftKey(""); setDraftError("");
+            <Select value={draft.kind || (draft.type === "cli" ? draft.cli : draft.protocol === "ark" ? "ark" : "custom")} options={[...presets, ...(draft.kind === "custom" ? [{value:"custom", label:"远程 API（已有配置）"}] : [])]} virtual={false} onChange={kind => {
+              const preset = presets.find(p => p.value === kind);
+              if (!preset) return;
+              setDraft({...draft, kind, name: presets.some(p => p.label === draft.name) ? preset.label : draft.name || preset.label, type: preset.type, cli: "cli" in preset ? preset.cli : undefined, protocol: "protocol" in preset ? preset.protocol : undefined, base: "base" in preset ? preset.base : undefined, region: kind === "bailian" || kind === "ark" ? "cn-beijing" : "", workspace: "", credential_id: undefined, key_mode: "local", key_env: ""});
+              setCustomBase(false); setDraftKey(""); setDraftError(""); setTestModel(""); setTestResult(undefined);
             }} />
           </Field>
           <Field label="厂商名称">
@@ -483,15 +556,33 @@ export default function ServiceSettings({
           </Field>
           {draft.type === "cli" ? (
             <>
+              <section>
+                <h3>1. 检测本机环境</h3>
+                <p>只检查程序路径、用户默认模型与本地模型缓存，不调用模型、不产生费用。</p>
+                <Button disabled={inspecting} onClick={() => void inspectCLI()}>{inspecting ? "检测中…" : "检测 CLI 环境（免费）"}</Button>
+                {inspectError && <Alert type="error" title={inspectError} />}
+                {currentInspection && <>
+                  <Alert type={currentInspection.ready ? "success" : "warning"} title={currentInspection.message} />
+                  {currentInspection.executable && <p>实际程序：<code>{currentInspection.executable}</code></p>}
+                  <p>安装包版本：{currentInspection.version || "当前安装方式未提供版本元数据；请在终端使用 --version 核对"}</p>
+                  <p>用户默认模型：<code>{currentInspection.default_model || "未确定，请显式填写测试模型"}</code></p>
+                  <p>{currentInspection.config_note}</p>
+                  {currentInspection.catalog?.error && <Alert type="warning" title={currentInspection.catalog.error} />}
+                  {!!currentInspection.catalog?.models.length && <Field label="本地缓存模型（未验证权限）"><Select showSearch optionFilterProp="label" virtual={false} placeholder="选择后填入下方测试模型" value={testModel || undefined} onChange={setTestModel} options={currentInspection.catalog.models.map(m => ({value:m.id,label:`${m.name} · ${m.id}`}))} /></Field>}
+                </>}
+                <p>未安装或未登录时，请先完成 CLI 官方安装与登录，再检测。<a href={draft.cli === "claude" ? "https://code.claude.com/docs/en/setup" : "https://developers.openai.com/codex/cli/"} target="_blank" rel="noreferrer">查看安装说明</a></p>
+              </section>
+              <Collapse ghost items={[{key:"path",label:"高级：指定 CLI 路径",children:(
               <Field label="可执行文件绝对路径（可选）">
                 <Input
                   value={draft.executable || ""}
                   onChange={(e) =>
                     setDraft({ ...draft, executable: e.target.value })
                   }
-                  placeholder="留空则从后端PATH查找，不填写命令参数"
+                  placeholder="留空自动查找本机安装位置；仅特殊安装需填写绝对路径"
                 />
               </Field>
+              )}]} />
               <Alert
                 type="info"
                 showIcon
@@ -509,6 +600,8 @@ export default function ServiceSettings({
               <Field label="API根地址">
                 <Input
                   value={draft.base || ""}
+                  readOnly={!customBase && presets.some(p => "base" in p && p.value === draft.kind && p.base === draft.base)}
+                  suffix={!customBase && presets.some(p => "base" in p && p.value === draft.kind && p.base === draft.base) ? <AntButton type="link" size="small" onClick={() => setCustomBase(true)}>修改地址</AntButton> : undefined}
                   onChange={(e) => setDraft({ ...draft, base: e.target.value })}
                   placeholder="https://…/v1"
                 />
@@ -547,7 +640,7 @@ export default function ServiceSettings({
                       </button>
                     }
                     maxLength={8192}
-                    placeholder={apiKeys[draft.id] ? "新密钥待保存，再次输入可替换" : draft.credential_id ? "已保存，留空保留原密钥；输入新值可替换" : "粘贴厂商提供的 API Key"}
+                    placeholder={draft.credential_id ? "已保存，留空保留原密钥；输入新值可替换" : "粘贴厂商提供的 API Key"}
                   />
                 </Field>
                 <Alert type="info" showIcon title="密钥仅在本机加密保存，不会回显" description="留空保留原密钥。替换后新任务使用新密钥，已确认任务保留原密钥版本。" />
@@ -563,6 +656,24 @@ export default function ServiceSettings({
               </Field>)}
             </>
           )}
+          <section className="vendor-connection-test">
+            <h3>选择模型并测试连接</h3>
+            <p>点击后向当前厂商发送一次简短 hello，可能产生少量费用；不保存配置，不自动重试。仅验证文本响应，图片、视频和音乐须在实际制作时分别验证。</p>
+            {draft.kind === "minimax" ? <Alert type="info" showIcon title="此连接仅支持音乐生成，无法发送 hello；请在确认音乐报价后验证。" /> : <>
+              <div className="vendor-actions"><Button disabled={discovering || busy} onClick={() => void discoverModels()}>{discovering ? "正在获取模型…" : "获取可用模型（不调用模型）"}</Button><small>使用当前连接查询，无需先保存。</small></div>
+              {draftCatalogError?.snapshot === connectionSnapshot && <Alert type="warning" showIcon title={draftCatalogError.message} description="目录查询失败不会修改配置；仍可手动填写完整模型 ID。" />}
+              {currentDraftCatalog && <p role="status">{currentDraftCatalog.models.length} 个模型 · {currentDraftCatalog.source}。目录可见不代表当前账户已获调用权限。</p>}
+              <Field label="测试文本模型 ID"><AutoComplete value={testModel} onChange={setTestModel} options={(currentDraftCatalog?.models || []).filter(m => m.services.includes("text")).map(m => ({value:m.id,searchText:`${m.name} ${m.id}`,label:<div className="model-price-option"><div>{m.name} · {m.id}</div><small>{modelPriceSummary(m)}</small></div>}))} filterOption={(input, option) => String(option?.searchText || "").toLowerCase().includes(input.toLowerCase())} maxLength={300} placeholder={draft.type === "cli" ? "选择模型或填写完整 ID；留空沿用 CLI 默认模型" : "选择或填写厂商已开通的文本模型 ID"} /></Field>
+              {testModel && <ModelPriceDetails vendor={draft} model={currentDraftCatalog?.models.find(m => m.id === testModel)} stale={currentDraftCatalog?.stale} />}
+              <Button disabled={testing || busy || !draft.name.trim() || (draft.type === "api" && (!testModel.trim() || !draft.base?.trim() || (draft.key_mode === "local" && !draftKey && !draft.credential_id)))} onClick={() => void testConnection()}>{testing ? "正在发送 hello…" : "发送 hello 测试（1次）"}</Button>
+            </>}
+            {testResult?.snapshot === testSnapshot && <>
+              <Alert type={testResult.ok ? "success" : "error"} showIcon title={testResult.message} />
+              {testResult.diagnostic && <details><summary>查看脱敏诊断（可复制）</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:320,overflow:"auto"}}>{JSON.stringify(testResult.diagnostic, null, 2)}</pre></details>}
+              {testResult.ok && <Button disabled={busy || testing || discovering || inspecting} onClick={() => saveVendor(true)}>保存并用于文字服务</Button>}
+            </>}
+          </section>
+          </ConfigProvider>
         </Modal>
       )}
     </div>

@@ -205,5 +205,5 @@ func jsonBytes(v any) []byte {
 	return b
 }
 func defaultSettings() Settings {
-	return Settings{ImageConcurrency: 2, VideoConcurrency: 2, Version: 1, Mode: "mock", Text: Endpoint{Base: "https://api.openai.com/v1", KeyEnv: "TEXT_API_KEY"}, Image: Endpoint{Base: "https://api.openai.com/v1", KeyEnv: "IMAGE_API_KEY"}, Video: Endpoint{Base: "https://ark.cn-beijing.volces.com/api/v3", KeyEnv: "ARK_API_KEY"}, Voice: Endpoint{Base: "https://api.openai.com/v1", Model: "tts-1", KeyEnv: "VOICE_API_KEY"}}
+	return Settings{ImageConcurrency: 2, VideoConcurrency: 2, Version: 1, Mode: "remote", RegistryVersion: 1, Vendors: []Vendor{}}
 }

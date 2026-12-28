@@ -356,6 +356,7 @@ func (s *Studio) putSettings(c *gin.Context) {
 		VideoLimit *int              `json:"video_concurrency"`
 		APIKeys    map[string]string `json:"api_keys"`
 		Section    string            `json:"section"`
+		SetupText  *Endpoint         `json:"setup_text"`
 	}
 	if !bind(c, &input) {
 		return
@@ -378,6 +379,13 @@ func (s *Studio) putSettings(c *gin.Context) {
 	case "vendors":
 		v.Mode, v.Text, v.Image, v.Video, v.Voice = old.Mode, old.Text, old.Image, old.Video, old.Voice
 		v.Music = old.Music
+		if input.SetupText != nil {
+			v.Text = Endpoint{VendorID: input.SetupText.VendorID, Model: input.SetupText.Model}
+			if v.Text.VendorID == "" {
+				result(c, nil, errors.New("请选择文字服务厂商"))
+				return
+			}
+		}
 		v.ImageConcurrency, v.VideoConcurrency = old.ImageConcurrency, old.VideoConcurrency
 	case "services":
 		v.Vendors = old.Vendors
@@ -402,8 +410,8 @@ func (s *Studio) putSettings(c *gin.Context) {
 		result(c, nil, errors.New("图片与视频并发数须为1～8的整数"))
 		return
 	}
-	if v.Mode != "mock" && v.Mode != "remote" {
-		result(c, nil, errors.New("请选择本地模拟或真实服务模式"))
+	if v.Mode != "remote" && !(s.allowMock && v.Mode == "mock") {
+		result(c, nil, errors.New("当前版本仅支持真实服务，请刷新配置"))
 		return
 	}
 	if e = validateRegistry(&v); e != nil {

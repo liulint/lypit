@@ -30,7 +30,7 @@ func TestIndependentImageTasksMergeAndAdmission(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				jobs[i] = Task{ID: uid(), ProjectID: p.ID, Stage: "board_retry", Status: "running", PlanTrial: trial, ShotID: snapshot.Shots[i].ID, Feedback: "调整构图", ShotInputHash: digest(jsonBytes(snapshot.Shots[i])), Input: snapshot, Config: defaultSettings()}
+				jobs[i] = Task{ID: uid(), ProjectID: p.ID, Stage: "board_retry", Status: "running", PlanTrial: trial, ShotID: snapshot.Shots[i].ID, Feedback: "调整构图", ShotInputHash: digest(jsonBytes(snapshot.Shots[i])), Input: snapshot, Config: mockSettings()}
 			}
 			save := func(job Task) {
 				t.Helper()

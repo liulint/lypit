@@ -20,19 +20,21 @@ import (
 )
 
 type Studio struct {
-	dataGate    sync.RWMutex
-	dramaOnly   bool
-	dramaMu     sync.Mutex
-	catalogMu   sync.Mutex
-	catalog     map[string]ModelCatalog
-	toolMu      sync.Mutex
-	toolInstall ToolInstallState
-	store       *Store
-	root, data  string
-	ctx         context.Context
-	mu          sync.Mutex
-	running     map[string]context.CancelFunc
-	wg          sync.WaitGroup
+	dataGate     sync.RWMutex
+	allowMock    bool // Set only by test fixtures; no user-facing simulation mode.
+	vendorTestMu sync.Mutex
+	dramaOnly    bool
+	dramaMu      sync.Mutex
+	catalogMu    sync.Mutex
+	catalog      map[string]ModelCatalog
+	toolMu       sync.Mutex
+	toolInstall  ToolInstallState
+	store        *Store
+	root, data   string
+	ctx          context.Context
+	mu           sync.Mutex
+	running      map[string]context.CancelFunc
+	wg           sync.WaitGroup
 }
 
 func newStudio(ctx context.Context, root, data string) (*Studio, error) {
@@ -268,6 +270,9 @@ func (s *Studio) router() *gin.Engine {
 	a.GET("/settings", s.getSettings)
 	a.PUT("/settings", s.putSettings)
 	a.GET("/vendors/:id/models", s.vendorModels)
+	a.POST("/vendors/test", s.testVendor)
+	a.POST("/vendors/models", s.draftVendorModels)
+	a.POST("/vendors/inspect", s.inspectVendor)
 	a.GET("/system", s.systemInfo)
 	a.POST("/system/tools/install", s.installTools)
 	r.GET("/media/*file", func(c *gin.Context) {

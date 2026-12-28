@@ -17,6 +17,10 @@ import (
 	"time"
 )
 
+func mockSettings() Settings {
+	return Settings{ImageConcurrency: 2, VideoConcurrency: 2, Version: 1, Mode: "mock", Text: Endpoint{Base: "https://api.openai.com/v1", KeyEnv: "TEXT_API_KEY"}, Image: Endpoint{Base: "https://api.openai.com/v1", KeyEnv: "IMAGE_API_KEY"}, Video: Endpoint{Base: "https://ark.cn-beijing.volces.com/api/v3", KeyEnv: "ARK_API_KEY"}, Voice: Endpoint{Base: "https://api.openai.com/v1", Model: "tts-1", KeyEnv: "VOICE_API_KEY"}}
+}
+
 func testStudio(t *testing.T) *Studio {
 	t.Helper()
 	root, e := filepath.Abs("..")
@@ -30,6 +34,10 @@ func testStudio(t *testing.T) *Studio {
 	}
 	s, e := newStudio(ctx, root, dir)
 	if e != nil {
+		t.Fatal(e)
+	}
+	s.allowMock = true
+	if _, e = s.store.db.Exec("UPDATE settings SET body=? WHERE id=1", jsonBytes(mockSettings())); e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() {
@@ -273,7 +281,7 @@ func TestUnknownProviderSubmissionNeverResubmits(t *testing.T) {
 		conn.Close()
 	}))
 	defer provider.Close()
-	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: defaultSettings()}
+	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: mockSettings()}
 	_, e := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", task.ID, p.ID, "running", jsonBytes(task), jsonBytes(p), jsonBytes(task.Config))
 	if e != nil {
 		t.Fatal(e)
@@ -341,7 +349,7 @@ func testMockFilmSpec(t *testing.T, aspect string, duration int) {
 		}
 	}
 	p = lock(t, s, p, "assets")
-	q, e := s.quoteFor(p, defaultSettings(), "board_plan")
+	q, e := s.quoteFor(p, mockSettings(), "board_plan")
 	if e != nil || len(q.Items) != 1 || q.Duration != duration || q.AspectRatio != aspect {
 		t.Fatal("quote ignores video spec", q, e)
 	}
@@ -395,7 +403,7 @@ func TestProviderReceiptIsReused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"remote-123"}`))
 	}))
 	defer provider.Close()
-	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: defaultSettings()}
+	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: mockSettings()}
 	_, e := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", task.ID, p.ID, "running", jsonBytes(task), jsonBytes(p), jsonBytes(task.Config))
 	if e != nil {
 		t.Fatal(e)
@@ -421,7 +429,7 @@ func TestRestartPreservesOriginalInputAndMarksInterrupted(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: defaultSettings()}
+	task := Task{ID: uid(), ProjectID: p.ID, Status: "running", Input: p, Config: mockSettings()}
 	_, e = st.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", task.ID, p.ID, "running", jsonBytes(task), jsonBytes(p), jsonBytes(task.Config))
 	if e != nil {
 		t.Fatal(e)

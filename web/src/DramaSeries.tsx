@@ -1,3 +1,4 @@
+import {usePreference,isString,oneOf} from "./uiPreferences";
 import {useEffect,useState,useRef} from "react";
 import {Alert,App,Button,Card,Checkbox,Empty,Drawer,Form,Input,InputNumber,Modal,Select,Space,Table,Tag,Tabs,Upload} from "antd";
 import {api,media} from "./api";
@@ -12,17 +13,19 @@ type Detail={progress?:Record<string,string>;series:Series;versions:Series[];epi
 const dapi=<T,>(path:string,body?:unknown,method?:string)=>api<T>("/drama"+path,body,method);
 export const episodeCode=(w:Work)=>`EP${String(w.episode_number||1).padStart(3,"0")}`;
 export default function DramaSeries({openWork,onDirty,initialID}:{openWork:(w:Work)=>void;onDirty:(v:boolean)=>void;initialID?:string}){
- const {message}=App.useApp();const [list,setList]=useState<Series[]>([]);const [detail,setDetail]=useState<Detail>();const [id,setID]=useState(initialID);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [creating,setCreating]=useState(false);const [episode,setEpisode]=useState(false);const [editing,setEditing]=useState<Work>();const [form]=Form.useForm();const [episodeForm]=Form.useForm();const [planForm]=Form.useForm();const [settingsForm]=Form.useForm();const [planning,setPlanning]=useState<Work>();const selectedID=useRef(id);selectedID.current=id;const loadSequence=useRef(0);const [tab,setTab]=useState("episodes");const [dirty,setDirty]=useState(false);const [createID,setCreateID]=useState("");
+ const {message}=App.useApp();const [list,setList]=useState<Series[]>([]);const [detail,setDetail]=useState<Detail>();const [id,setID]=usePreference("series.id",initialID||"",isString);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [creating,setCreating]=useState(false);const [episode,setEpisode]=useState(false);const [editing,setEditing]=useState<Work>();const [form]=Form.useForm();const [episodeForm]=Form.useForm();const [planForm]=Form.useForm();const [settingsForm]=Form.useForm();const [planning,setPlanning]=useState<Work>();const selectedID=useRef(id);selectedID.current=id;const loadSequence=useRef(0);const [tab,setTab]=usePreference("series.tab","episodes",oneOf(["episodes","settings","materials"]));const [dirty,setDirty]=useState(false);const [createID,setCreateID]=useState("");
  function mark(v:boolean){setDirty(v);onDirty(v)}
  async function run(fn:()=>Promise<void>){setBusy(true);setError("");try{await fn()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
  async function load(target=id){const sequence=++loadSequence.current;if(target){const d=await dapi<Detail>(`/series/${target}`);if(sequence!==loadSequence.current||selectedID.current!==target)return;setDetail(d);settingsForm.setFieldsValue({...d.series,media_ids:d.series.media.map(m=>m.id)})}else{const list=await dapi<Series[]>("/series");if(sequence===loadSequence.current&&!selectedID.current)setList(list)}}
+ useEffect(()=>{if(initialID)setID(initialID)},[initialID]);
+ useEffect(()=>{let active=true;if(!initialID&&id)void dapi<Series[]>("/series").then(list=>{if(active&&!list.some(s=>s.id===id))setID("")}).catch(()=>{});return()=>{active=false}},[]);
  useEffect(()=>{void run(()=>load(id))},[id]);
  useEffect(()=>()=>onDirty(false),[]);
  const series=detail?.series;const nextEpisode=detail?.episodes.find(w=>detail.progress?.[w.id]!=="已合成成片");const version=Form.useWatch("version",episodeForm);const number=Form.useWatch("number",episodeForm);const chosen=detail?.versions.find(v=>v.version===version);
  return <>
  {error&&<Alert type="error" closable title={error} onClose={()=>setError("")}/>}
  {!id?<><div className="drama-heading"><div><h1>系列剧</h1><p>共用设定与素材，分集创作、确认和制作。</p></div><Button type="primary" onClick={()=>setCreating(true)}>新建系列剧</Button></div><div className="drama-work-grid">{list.map(s=><Card key={s.id} hoverable onClick={()=>{setDetail(undefined);setID(s.id)}}><Tag>共用版本 {s.version}</Tag><h2>{s.title}</h2><p>{s.idea}</p></Card>)}</div>{!list.length&&<Empty description="创建系列后，再逐集制作"/>}</>:series&&<>
- <div className="drama-heading"><div><Button type="link" disabled={dirty} onClick={()=>{setID(undefined);setDetail(undefined)}}>返回系列列表</Button><h1>{series.title}</h1><p>{series.form} · {series.aspect} · 默认每集 {series.duration} 秒</p></div><Button disabled={busy||dirty} onClick={()=>void run(()=>load())}>刷新系列</Button></div>
+ <div className="drama-heading"><div><Button type="link" disabled={dirty} onClick={()=>{setID("");setDetail(undefined)}}>返回系列列表</Button><h1>{series.title}</h1><p>{series.form} · {series.aspect} · 默认每集 {series.duration} 秒</p></div><Button disabled={busy||dirty} onClick={()=>void run(()=>load())}>刷新系列</Button></div>
  <Alert type="info" showIcon title="共用资料按版本保存；分集绑定创建时所选版本，更新系列不改变旧集。所有操作均不自动调用模型。"/>
  <Tabs activeKey={tab} onChange={setTab} items={[{key:"episodes",label:"分集制作"},{key:"settings",label:"共用设定"},{key:"materials",label:"共用素材"}]}/>
  <div style={{display:tab==="episodes"?"block":"none"}}>

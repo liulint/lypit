@@ -89,7 +89,7 @@ func TestManualContentAndDialogueOverridePreserveFidelity(t *testing.T) {
 	p.PlanApproved = true
 	old := string(jsonBytes(p))
 	v := ShotContent{FirstFrame: "猫在路灯下", Description: "猫招手后安静等待", Narration: "橘猫：来吧。"}
-	next, e := changeShotContent(p, shots[2].ID, false, 6, v, defaultSettings())
+	next, e := changeShotContent(p, shots[2].ID, false, 6, v, mockSettings())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -112,11 +112,11 @@ func TestManualContentAndDialogueOverridePreserveFidelity(t *testing.T) {
 		t.Fatal("tampered authorization accepted")
 	}
 	v.Narration = "橘猫：" + strings.Repeat("长", 40)
-	if _, e := changeShotContent(p, shots[2].ID, false, 4, v, defaultSettings()); e == nil {
+	if _, e := changeShotContent(p, shots[2].ID, false, 4, v, mockSettings()); e == nil {
 		t.Fatal("overlong speech")
 	}
 	v.Narration = "陌生人：你好。"
-	if _, e := changeShotContent(p, shots[2].ID, false, 6, v, defaultSettings()); e == nil {
+	if _, e := changeShotContent(p, shots[2].ID, false, 6, v, mockSettings()); e == nil {
 		t.Fatal("unknown speaker")
 	}
 }
@@ -178,7 +178,7 @@ func TestDraftRewriteRequiresReviewAndSurvivesAdoption(t *testing.T) {
 func TestRewriteRecoveryUsesSavedReceiptWithoutNewInference(t *testing.T) {
 	s := testStudio(t)
 	p := contentProject(t, s)
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	cfg.Mode = "remote"
 	t.Setenv("TEXT_API_KEY", "unit-test-only")
 	task := Task{ID: uid(), ProjectID: p.ID, Stage: "shot_rewrite", ShotID: p.Shots[0].ID, TargetDuration: 4, Status: "failed", Input: p, Config: cfg, Mode: "remote"}

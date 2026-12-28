@@ -81,6 +81,9 @@ func TestSQLitePortablePathsPragmasAndExclusiveLock(t *testing.T) {
 
 func TestPureGoSQLiteReadsExistingStandardDatabase(t *testing.T) {
 	// Fixture created by standard SQLite, with the schema used by the former CGO driver.
+	for _, key := range []string{"TEXT_API_KEY", "IMAGE_API_KEY", "VOICE_API_KEY", "ARK_API_KEY"} {
+		t.Setenv(key, "")
+	}
 	dir := t.TempDir()
 	if err := copyTestFile(filepath.Join("testdata", "legacy.sqlite"), filepath.Join(dir, "studio.db"), 0600); err != nil {
 		t.Fatal(err)
@@ -95,8 +98,8 @@ func TestPureGoSQLiteReadsExistingStandardDatabase(t *testing.T) {
 		t.Fatal("legacy database changed", p, err)
 	}
 	cfg, err := st.settings()
-	if err != nil || cfg.Version != 1 || len(cfg.Vendors) != 4 {
-		t.Fatal("legacy settings not preserved", cfg, err)
+	if err != nil || cfg.Version != 2 || cfg.Mode != "remote" || len(cfg.Vendors) != 0 {
+		t.Fatal("legacy settings not migrated to real services", cfg, err)
 	}
 }
 

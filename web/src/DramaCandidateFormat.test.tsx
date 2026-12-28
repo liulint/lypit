@@ -21,3 +21,13 @@ it("allows local reference rechecking after an upstream correction",()=>{
  render(<StudioProvider><DramaCandidateFormat job={job} busy={false} check={check}/></StudioProvider>);
  expect(check).not.toHaveBeenCalled();fireEvent.click(screen.getByRole("button",{name:"重新检查引用"}));expect(check).toHaveBeenCalledOnce();
 });
+
+it("shows a successful check as a toast without a persistent content banner",async()=>{
+ const job={job:{id:"checked",candidate_check:{version:1,hash:"checked-hash",repairs:[],issues:[]}}} as Job;
+ const {container,rerender}=render(<StudioProvider><DramaCandidateFormat job={job} busy={false} check={vi.fn()}/></StudioProvider>);
+ expect(await screen.findByText("格式检查通过，仅检查格式，内容仍需核对")).toBeTruthy();
+ expect(container.querySelector(".ant-alert")).toBeNull();
+ rerender(<StudioProvider><DramaCandidateFormat job={{...job,job:{...job.job,candidate_check:{...job.job.candidate_check!}}}} busy={false} check={vi.fn()}/></StudioProvider>);
+ expect(screen.getAllByText("格式检查通过，仅检查格式，内容仍需核对")).toHaveLength(1);
+ expect(container.textContent?.trim()).toBe("");
+});

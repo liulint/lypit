@@ -19,7 +19,7 @@ func TestShotVideoWhileBoardsRunningIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	input, _ := decodeBody[Project](jsonBytes(p))
-	boards := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "running", Input: input, Config: defaultSettings(), BoardImagesPerShot: 1}
+	boards := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "running", Input: input, Config: mockSettings(), BoardImagesPerShot: 1}
 	if _, err := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", boards.ID, p.ID, boards.Status, jsonBytes(boards), jsonBytes(input), jsonBytes(boards.Config)); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestBoardResumeAfterIndependentReviewPreservesConfirmation(t *testing.T) {
 	s := testStudio(t)
 	before := readyRetryProject(t, s)
 	p := approveFirstVideoShot(t, s, before)
-	job := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "interrupted", Mode: before.Mode, Input: before, Config: defaultSettings(), BoardImagesPerShot: 1}
+	job := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "interrupted", Mode: before.Mode, Input: before, Config: mockSettings(), BoardImagesPerShot: 1}
 	if _, err := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", job.ID, p.ID, job.Status, jsonBytes(job), jsonBytes(before), jsonBytes(job.Config)); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestReviewAndVideoDuringBoardGenerationMergeInEitherOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			input, _ := decodeBody[Project](jsonBytes(p))
-			boards := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "running", Input: input, Config: defaultSettings(), BoardImagesPerShot: 1}
+			boards := Task{ID: uid(), ProjectID: p.ID, Stage: "boards", Status: "running", Input: input, Config: mockSettings(), BoardImagesPerShot: 1}
 			if _, err := s.store.db.Exec("INSERT INTO tasks VALUES(?,?,?,?,?,?)", boards.ID, p.ID, boards.Status, jsonBytes(boards), jsonBytes(input), jsonBytes(boards.Config)); err != nil {
 				t.Fatal(err)
 			}

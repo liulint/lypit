@@ -42,7 +42,7 @@ func TestPlanTrialImageThenVideoBeforeOtherReviewsAndAdoption(t *testing.T) {
 	p := stage(t, s, readyRetryProject(t, s), "board_plan")
 	active := string(jsonBytes(p.Shots))
 	planApproved := p.PlanApproved
-	cfg := defaultSettings()
+	cfg := mockSettings()
 	id := p.PlannedShots[0].ID
 	if _, err := s.quoteFor(p, cfg, "board_retry", ShotRequest{PlanTrial: true, ShotID: id}); err == nil {
 		t.Fatal("unreviewed trial accepted")

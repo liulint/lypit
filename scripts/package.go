@@ -4,6 +4,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -16,6 +17,9 @@ import (
 	"strings"
 	"time"
 )
+
+//go:embed start-release.command
+var macOSLauncher string
 
 func main() {
 	rootFlag := flag.String("root", ".", "repository root")
@@ -105,12 +109,7 @@ func buildPackages(rootArg, outArg, targets string) error {
 		if err = run(filepath.Join(root, "server"), "go", []string{"build", "-trimpath", "-ldflags=-s -w", "-o", filepath.Join(dir, binary), "."}, []string{"CGO_ENABLED=0", "GOWORK=off", "GOOS=" + goos, "GOARCH=" + arch}); err != nil {
 			return err
 		}
-		launch := `#!/bin/sh
-set -eu
-APP_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-cd "$APP_ROOT"
-exec "$APP_ROOT/lypit-studio" -root "$APP_ROOT" -user-data -open-browser "$@"
-`
+		launch := macOSLauncher
 		if goos == "windows" {
 			launch = "@echo off\r\nsetlocal DisableDelayedExpansion\r\ncd /d \"%~dp0\"\r\n\"%~dp0lypit-studio.exe\" -root \"%~dp0.\" -user-data -open-browser %*\r\nexit /b %errorlevel%\r\n"
 		}

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -15,9 +17,9 @@ func executableDirs(goos string) []string {
 	home, _ := os.UserHomeDir()
 	if goos == "windows" {
 		local, app := os.Getenv("LOCALAPPDATA"), os.Getenv("APPDATA")
-		return absoluteDirs([]string{filepath.Join(app, "npm"), filepath.Join(home, ".local", "bin"), filepath.Join(local, "Microsoft", "WindowsApps"), filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(os.Getenv("ProgramFiles"), "nodejs"), filepath.Join(local, "Programs", "nodejs"), filepath.Join(os.Getenv("ProgramFiles"), "ffmpeg", "bin")})
+		return absoluteDirs(append(platformExecutableDirs(home), []string{filepath.Join(app, "npm"), filepath.Join(home, ".local", "bin"), filepath.Join(local, "Microsoft", "WindowsApps"), filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(os.Getenv("ProgramFiles"), "nodejs"), filepath.Join(local, "Programs", "nodejs"), filepath.Join(os.Getenv("ProgramFiles"), "ffmpeg", "bin")}...))
 	}
-	return absoluteDirs([]string{filepath.Join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"})
+	return absoluteDirs(append([]string{filepath.Join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"}, platformExecutableDirs(home)...))
 }
 
 func absoluteDirs(dirs []string) []string {
@@ -37,6 +39,13 @@ func findLocalExecutable(name string) (string, error) {
 	for _, dir := range executableDirs(runtime.GOOS) {
 		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
 			return filepath.Abs(path)
+		}
+	}
+	if name == "codex" || name == "claude" {
+		for _, path := range platformCLIPaths(name) {
+			if found, err := exec.LookPath(path); err == nil {
+				return filepath.Abs(found)
+			}
 		}
 	}
 	if runtime.GOOS == "windows" && os.Getenv("LOCALAPPDATA") != "" && (name == "ffmpeg" || name == "ffprobe") {
@@ -127,5 +136,55 @@ func newCLICommand(ctx context.Context, path, adapter string, args ...string) (*
 	if err != nil {
 		return nil, err
 	}
-	return exec.CommandContext(ctx, program, append(prefix, args...)...), nil
+	cmd := exec.CommandContext(ctx, program, append(prefix, args...)...)
+	// npm launchers use /usr/bin/env node. GUI launches may lack the user's
+	// shell PATH even when the launcher itself has been discovered.
+	dirs := []string{filepath.Dir(path)}
+	if node, err := findLocalExecutable("node"); err == nil {
+		dirs = append(dirs, filepath.Dir(node))
+	}
+	if inherited := os.Getenv("PATH"); inherited != "" {
+		dirs = append(dirs, inherited)
+	}
+	cmd.Env = append(os.Environ(), "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
+	return cmd, nil
+}
+
+// Inspect only direct version directories, never execute shell startup scripts.
+func nodeVersionBins(root string) []string {
+	entries, _ := os.ReadDir(root)
+	versions := []string{}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "v") {
+			parts := strings.Split(strings.TrimPrefix(entry.Name(), "v"), ".")
+			if len(parts) != 3 {
+				continue
+			}
+			valid := true
+			for _, part := range parts {
+				if _, err := strconv.ParseUint(part, 10, 32); err != nil {
+					valid = false
+				}
+			}
+			if valid {
+				versions = append(versions, entry.Name())
+			}
+		}
+	}
+	sort.Slice(versions, func(i, j int) bool {
+		a, b := strings.Split(versions[i][1:], "."), strings.Split(versions[j][1:], ".")
+		for k := range a {
+			x, _ := strconv.ParseUint(a[k], 10, 32)
+			y, _ := strconv.ParseUint(b[k], 10, 32)
+			if x != y {
+				return x > y
+			}
+		}
+		return false
+	})
+	bins := []string{}
+	for _, version := range versions {
+		bins = append(bins, filepath.Join(root, version, "bin"))
+	}
+	return bins
 }

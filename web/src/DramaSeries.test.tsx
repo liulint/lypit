@@ -4,7 +4,7 @@ import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import DramaSeries,{EpisodeContinuity,type Series} from "./DramaSeries";
 import {StudioProvider} from "./ui";
 import type {Work} from "./drama";
-beforeEach(()=>{Object.defineProperty(window,"matchMedia",{value:()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}),writable:true});const computed=window.getComputedStyle;vi.spyOn(window,"getComputedStyle").mockImplementation(el=>computed(el));globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}}});
+beforeEach(()=>{localStorage.clear();Object.defineProperty(window,"matchMedia",{value:()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}),writable:true});const computed=window.getComputedStyle;vi.spyOn(window,"getComputedStyle").mockImplementation(el=>computed(el));globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}}});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()});
 const series:Series={id:"a".repeat(24),version:2,hash:"series-hash",title:"普通人的一天",idea:"人物在日常生活中成长",settings:"固定人物和场景",genre:"生活流",form:"真人剧情",aspect:"16:9",duration:40,media:[],created:""};
 it("creates a generic episode with explicit shared version and no media generation",async()=>{
