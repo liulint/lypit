@@ -7,6 +7,7 @@ import type {Production} from "./drama";
 
 vi.mock("./DramaGuide",()=>({default:({produce}:{produce:(p:Production)=>Promise<void>})=><><button onClick={()=>void produce({kind:"video",document:"motion",entry:"MOTION-EP001-001"})}>测试视频报价</button><button onClick={()=>void produce({kind:"video",document:"motion",entry:"*"})}>测试整批报价</button><button onClick={()=>void produce({kind:"image",document:"storyboard",entry:"*"})}>测试图片报价</button></>}));
 beforeEach(()=>{
+ localStorage.clear();
  Object.defineProperty(window,"matchMedia",{value:()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}}),writable:true});
  const computed=window.getComputedStyle;vi.spyOn(window,"getComputedStyle").mockImplementation(el=>computed(el));
  globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}};
