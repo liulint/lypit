@@ -23,7 +23,11 @@ it("allows local reference rechecking after an upstream correction",()=>{
 });
 
 it("shows a successful check as a toast without a persistent content banner",async()=>{
- const job={job:{id:"checked",candidate_check:{version:1,hash:"checked-hash",repairs:[],issues:[]}}} as Job;
+ const job:Job={
+  task:{id:"checked",status:"completed",message:"",stage:"drama_storyboard",mode:"mock"},
+  job:{id:"checked",kind:"storyboard",base:"",candidate:"分镜",applied:false,references:[],
+   candidate_check:{version:1,hash:"checked-hash",repairs:[],issues:[]}}
+ };
  const {container,rerender}=render(<StudioProvider><DramaCandidateFormat job={job} busy={false} check={vi.fn()}/></StudioProvider>);
  expect(await screen.findByText("格式检查通过，仅检查格式，内容仍需核对")).toBeTruthy();
  expect(container.querySelector(".ant-alert")).toBeNull();
